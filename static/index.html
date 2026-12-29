@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Task Scheduler</title>
+<style>body{font-family:system-ui;max-width:1100px;margin:2rem auto;padding:0 1rem}select,button{padding:6px;margin-right:12px}
+.row{display:flex;align-items:center;margin:6px 0}.row b{width:40px}.track{position:relative;flex:1;height:30px;background:#f5f5f5}
+.bar{position:absolute;height:100%;color:#fff;font-size:12px;line-height:30px;text-align:center;background:#2e7d32;box-shadow:inset 0 0 0 1px #fff}
+.late{background:#c62828}</style></head><body>
+<h1>Task Scheduler Optimization</h1>
+<label>Engine <select id="engine"><option value="cpsat">CP-SAT</option><option value="greedy">Greedy</option></select></label>
+<label>Objective <select id="objective"><option value="lateness">Lateness</option><option value="makespan">Makespan</option><option value="hybrid">Hybrid</option></select></label>
+<label><input type="checkbox" id="urgent"> What-if: add urgent 6 h backend task (due hour 17)</label>
+<p id="kpi"></p><div id="gantt"></div><p>Green: on time. Red: late. Horizontal axis: hours 0 to 96 from the start.</p>
+<script>
+const $=id=>document.getElementById(id), DUE={};
+async function load(){
+  const body={engine:$("engine").value,objective:$("objective").value};
+  if($("urgent").checked) body.add_task={task_id:"URGENT",duration_h:6,deadline_h:17,priority:5,skill:"backend"};
+  $("kpi").textContent="Solving..."; $("gantt").textContent="";
+  const r=await fetch("/solve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json(); if(!r.ok){$("kpi").textContent=d.detail;return}
+  const k=d.kpis;
+  $("kpi").textContent=`${d.status} · On time ${k.on_time_pct}% · Total lateness ${k.total_lateness_h} h · Weighted ${k.weighted_lateness} · Makespan ${k.makespan_h} h`;
+  for(const rid of [...new Set(d.plan.map(p=>p.res_id))].sort()){
+    const row=document.createElement("div"); row.className="row"; row.innerHTML="<b></b><div class='track'></div>";
+    row.firstChild.textContent=rid;
+    for(const p of d.plan.filter(p=>p.res_id===rid)){
+      const b=document.createElement("div"); b.className="bar"+(p.end>DUE[p.task_id]?" late":"");
+      b.style.left=p.start/96*100+"%"; b.style.width=(p.end-p.start)/96*100+"%";
+      b.textContent=p.task_id; b.title=`${p.task_id}: hour ${p.start} to ${p.end}, due ${DUE[p.task_id]}`; row.lastChild.append(b);}
+    $("gantt").append(row);}
+}
+(async()=>{ for(const t of await (await fetch("/tasks")).json()) DUE[t.task_id]=t.ddl; DUE.URGENT=17;
+  ["engine","objective","urgent"].forEach(i=>$(i).onchange=load); load(); })();
+</script></body></html>

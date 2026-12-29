@@ -1,0 +1,6 @@
+ortools
+fastapi
+uvicorn
+httpx
+pytest
+matplotlib
